@@ -1,7 +1,7 @@
 // アプリの画面（このフォルダ内のファイル）だけをキャッシュする。
 // まずネットから取りに行き、つながらないときだけキャッシュを使う。
 // 外部への通信には一切手を出さない。
-const CACHE = 'idea-lab-v1';
+const CACHE = 'idea-lab-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -11,7 +11,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k.startsWith('idea-lab') && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
