@@ -274,13 +274,25 @@
   <!-- ピック相談 -->
   <section id="tab-pick" hidden>
     <div class="panel">
+      <h2>自分のレーン</h2>
+      <div class="chips" id="pick-lanes"></div>
+    </div>
+    <div class="panel">
+      <h2>BAN 候補 <span class="hint">マイプールが苦手で、よく当たる相手</span></h2>
+      <div id="ban-out"></div>
+    </div>
+    <div class="panel">
       <h2>相手のチャンピオン <span class="hint">ピック画面で見えている対面を選択</span></h2>
       <div class="row">
         <div class="slotwrap" style="flex:0 0 120px"><button class="slot" id="pick-enemy" style="min-height:96px"></button><button class="clr" data-clear="pickEnemy" aria-label="相手のチャンピオンを外す" hidden>✕</button></div>
         <div class="muted small" style="flex:1;min-width:180px">
-          「マイプール」（よく使うチャンピオン）の中から、この相手に対する<b>自分の過去の勝率</b>と<b>タイプ相性</b>で並べます。記録が増えるほど正確になります。
+          統計（日本・韓国のエメラルド以上）で<b>この相手に勝率の高いチャンピオン</b>を出します。マイプールは統計と<b>自分の過去の勝率</b>を合わせて並べます。
         </div>
       </div>
+    </div>
+    <div class="panel" id="counter-panel" hidden>
+      <h2>カウンター候補（統計） <span class="hint" id="counter-hint"></span></h2>
+      <div id="counter-out"></div>
     </div>
     <div class="panel">
       <h2>マイプール <span class="hint" id="pool-count"></span></h2>
@@ -912,37 +924,166 @@ function quickNotes(me, en) {
   if (en.tank && ['ad', 'adc', 'ap'].includes(me.role)) t.push('<span class="tag">貫通推奨</span>');
   return t.join('');
 }
+// 試合数が少ない勝率は、K試合ぶん base の勝率があったものとして寄せてから比べる（ベイズ平均）
+const smooth = (w, n, base, K = 15) => (w + K * base) / (n + K);
+const pct1 = v => (v * 100).toFixed(1) + '%';
+const wrCls = v => (v >= 0.53 ? 'wr-good' : v <= 0.47 ? 'wr-bad' : '');
+// ピック相談で使うレーン：選んでいなければ、マイプールで一番多いレーンを使う
+function pickLane() {
+  if (state.pickLane) return state.pickLane;
+  if (state.lane) return state.lane;
+  const cnt = {};
+  for (const id of pool) for (const l of (CHM[id] ? CHM[id].lanes : [])) cnt[l] = (cnt[l] || 0) + 1;
+  return Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || 'top';
+}
+let pickSeq = 0, counterMore = false;
 function renderPick() {
+  const seq = ++pickSeq;
   const en = CHM[state.pickEnemy];
+  const lane = pickLane(), pos = POS_OF_LANE[lane];
+  $('#pick-lanes').innerHTML = LANES.map(l => `<button class="chip" data-picklane="${l.k}" aria-pressed="${l.k === lane}">${l.ja}</button>`).join('');
   $('#pick-enemy').innerHTML = slotHTML(state.pickEnemy, '相手');
   $('#pick-enemy').classList.toggle('filled', !!en);
   $('[data-clear="pickEnemy"]').hidden = !en;
   $('#pool-count').textContent = pool.length ? `${pool.length}体` : '';
+  $('#counter-panel').hidden = !en;
+  renderBan(seq, pos);
+  if (en) {
+    $('#counter-out').innerHTML = '<div class="muted small">統計データを読み込み中…</div>';
+    $('#counter-hint').textContent = '';
+    renderPool(en, null, pos);
+    fetchStats(`champ/${en.id}.json`).then(st => {
+      if (seq !== pickSeq) return; // 待っている間に描き直された
+      renderCounters(en, st, pos);
+      renderPool(en, st, pos);
+    });
+  } else renderPool(null, null, pos);
+}
+// 相手（en）のデータから「相手に対して各チャンピオンが何勝したか」を取り出す
+function vsRows(en, st, pos) {
+  const P = st && st.pos[pos];
+  if (!P) return null;
+  return Object.entries(P.vs).filter(([id]) => CHM[id]).map(([id, v]) => {
+    const n = v.n, w = v.n - v.w; // 相手の負け＝こちらの勝ち
+    return { c: CHM[id], n, w, wr: w / n, s: smooth(w, n, 0.5) };
+  });
+}
+function renderCounters(en, st, pos) {
+  const out = $('#counter-out');
+  const rows = vsRows(en, st, pos);
+  const P = st && st.pos[pos];
+  if (!rows || !rows.length) {
+    const other = st ? Object.keys(st.pos).filter(k => st.pos[k].n >= 30).map(k => POS_JA[k]) : [];
+    out.innerHTML = `<div class="muted small">${esc(en.name)} の${POS_JA[pos]}のデータがまだ足りません。${other.length ? `（データがあるレーン：${other.join('・')}）` : ''}</div>`
+      + counterLinks(en);
+    return;
+  }
+  $('#counter-hint').textContent = `${en.name} の${POS_JA[pos]}・${P.n}試合（相手の勝率 ${pct1(P.w / P.n)}）`;
+  rows.sort((a, b) => b.s - a.s);
+  const good = rows.slice(0, counterMore ? 30 : 10);
+  const bad = rows.slice().reverse().slice(0, 5).filter(r => r.s < 0.5 && !good.includes(r));
+  const row = r => `
+    <div class="lrow">
+      <img src="${champImg(r.c)}" alt="" loading="lazy">
+      <div class="main"><b>${esc(r.c.name)}</b><div class="tags">${pool.includes(r.c.id) ? '<span class="tag warn">マイプール</span>' : ''}${quickNotes(r.c, en)}</div></div>
+      <div class="side"><span class="big ${wrCls(r.wr)}">${pct1(r.wr)}</span>${r.n}試合
+        <div style="margin-top:4px"><button class="btn tiny" data-detail="${r.c.id}">ビルド</button></div></div>
+    </div>`;
+  let h = `<div class="list">${good.map(row).join('')}</div>`;
+  if (rows.length > 10) h += `<div class="row" style="margin-top:8px"><button class="btn tiny" id="counter-more">${counterMore ? '上位10体だけ表示' : `もっと見る（${Math.min(30, rows.length)}体まで）`}</button></div>`;
+  if (bad.length) h += `<h3 style="margin:14px 0 6px;font-size:.9rem">避けたいピック</h3><div class="list">${bad.map(row).join('')}</div>`;
+  h += '<p class="muted small" style="margin:10px 0 0">表示は実際の勝率です。並び順は試合数の少なさも考えて決めています（8試合以上の組み合わせのみ）。</p>';
+  out.innerHTML = h + counterLinks(en);
+}
+function counterLinks(en) {
+  return `<div class="links" style="margin-top:12px"><a href="https://lolalytics.com/lol/${lolSlug(en.id)}/counters/" target="_blank" rel="noopener">LoLalytics：${esc(en.name)} に強いチャンピオン</a><a href="https://www.op.gg/champions/${en.id.toLowerCase()}/counters" target="_blank" rel="noopener">OP.GG：${esc(en.name)} のカウンター</a></div>`;
+}
+async function renderBan(seq, pos) {
+  const out = $('#ban-out');
+  if (!pool.length) { out.innerHTML = '<div class="empty">マイプールにチャンピオンを追加すると、BAN 候補を出します。</div>'; return; }
+  out.innerHTML = '<div class="muted small">統計データを読み込み中…</div>';
+  const [idx, ...sts] = await Promise.all([fetchStats('index.json'), ...pool.map(id => fetchStats(`champ/${id}.json`))]);
+  if (seq !== pickSeq) return;
+  if (!idx) { out.innerHTML = '<div class="muted small">統計データを読み込めませんでした。</div>'; return; }
+  // このレーンで十分な試合数があるプールのチャンピオンだけを使う
+  const mine = pool.map((id, i) => ({ c: CHM[id], P: sts[i] && sts[i].pos[pos] })).filter(x => x.c && x.P && x.P.n >= 30);
+  if (!mine.length) {
+    out.innerHTML = `<div class="muted small">マイプールに${POS_JA[pos]}のデータが十分あるチャンピオンがいません。上でレーンを切り替えてください。</div>`;
+    return;
+  }
+  const focus = mine.find(x => x.c.id === state.banFor);
+  const use = focus ? [focus] : mine;
+  const ids = new Set(use.map(x => x.c.id));
+  // 相手ごとに「プールのチャンピオンの普段の勝率」からどれだけ下がるかを平均する
+  const agg = {};
+  for (const { c, P } of use) {
+    const base = P.w / P.n;
+    for (const [eid, v] of Object.entries(P.vs)) {
+      if (!CHM[eid] || pool.includes(eid)) continue;
+      const a = agg[eid] || (agg[eid] = { drop: 0, k: 0, wr: 0, worst: null });
+      const d = base - smooth(v.w, v.n, base);
+      a.drop += d; a.wr += v.w / v.n; a.k++;
+      if (!a.worst || d > a.worst.d) a.worst = { c, d };
+    }
+  }
+  const total = idx.matches || 1;
+  const rows = Object.entries(agg).map(([eid, a]) => {
+    let drop = a.drop / a.k;
+    // 自分の記録（プールのチャンピオンで、この相手と戦った試合）も加味する
+    const rs = records.filter(r => r.vs === eid && ids.has(r.me));
+    const rw = rs.filter(r => r.win).length;
+    // 統計から見込める勝率（50% − 下がり幅）を10試合ぶんの重みにして、自分の勝敗で寄せる
+    if (rs.length) drop = 0.5 - smooth(rw, rs.length, 0.5 - drop, 10);
+    const cnt = (idx.champs[eid] || {})[pos] || 0;
+    const pr = cnt / total;
+    return { c: CHM[eid], drop, wr: a.wr / a.k, pr, rs: rs.length, rw, worst: a.worst, score: drop * Math.sqrt(pr) };
+  }).filter(r => r.drop > 0 && r.pr >= 0.005).sort((a, b) => b.score - a.score).slice(0, 8);
+
+  let h = '';
+  if (mine.length > 1) h += `<div class="chips" style="margin-bottom:10px"><button class="chip" data-banfor="" aria-pressed="${!focus}">プール全体</button>${mine.map(x => `<button class="chip" data-banfor="${x.c.id}" aria-pressed="${focus === x}">${esc(x.c.name)}</button>`).join('')}</div>`;
+  if (!rows.length) { out.innerHTML = h + '<div class="muted small">目立って苦手な相手は見つかりませんでした。</div>'; return; }
+  h += '<div class="list">' + rows.map(r => `
+    <div class="lrow">
+      <img src="${champImg(r.c)}" alt="" loading="lazy">
+      <div class="main"><b>${esc(r.c.name)}</b><div class="tags">
+        ${!focus && mine.length > 1 ? `<span class="tag warn">特に${esc(r.worst.c.name)}が不利</span>` : ''}
+        ${r.rs ? `<span class="tag ${r.rw / r.rs < 0.5 ? 'warn' : ''}">あなた ${r.rw}勝${r.rs - r.rw}敗</span>` : ''}
+      </div></div>
+      <div class="side"><span class="big wr-bad">−${(r.drop * 100).toFixed(1)}%</span>出現率 ${pct1(r.pr)}
+        <div style="margin-top:4px"><button class="btn tiny" data-pickvs="${r.c.id}">対策を見る</button></div></div>
+    </div>`).join('') + '</div>';
+  h += `<p class="muted small" style="margin:10px 0 0">「−○%」は、${focus ? esc(focus.c.name) : 'プールのチャンピオン'}の普段の勝率と比べて、この相手と当たったときにどれだけ下がるか。下がり幅と${POS_JA[pos]}での出現率をかけ合わせて並べています。</p>`;
+  out.innerHTML = h;
+}
+function renderPool(en, st, pos) {
   const out = $('#pick-out');
   if (!pool.length) {
     out.innerHTML = '<div class="empty">よく使うチャンピオンを「マイプール」に追加してください。</div>';
     return;
   }
-  const rows = pool.map(id => CHM[id]).map(c => {
+  const stat = {};
+  for (const r of (en && vsRows(en, st, pos)) || []) stat[r.c.id] = r;
+  const rows = pool.map(id => CHM[id]).filter(Boolean).map(c => {
     const r = en ? record(c.id, en.id) : { n: 0, w: 0, l: 0 };
-    // ベイズ平均：試合数が少ないうちは50%に寄せる
-    let score = (r.w + 1) / (r.n + 2);
-    if (en) { if (c.ranged && !en.ranged) score += 0.02; if (!c.ranged && en.ranged) score -= 0.02; }
-    return { c, r, score };
+    const s = stat[c.id];
+    // 統計を土台にして、自分の記録を5試合ぶんの重みで寄せる
+    const base = s ? s.s : 0.5;
+    let score = (r.w + 5 * base) / (r.n + 5);
+    if (en && !s) { if (c.ranged && !en.ranged) score += 0.02; if (!c.ranged && en.ranged) score -= 0.02; }
+    return { c, r, s, score };
   });
-  if (en) rows.sort((a, b) => b.score - a.score || b.r.n - a.r.n);
-  out.innerHTML = '<div class="list">' + rows.map(({ c, r }) => `
+  if (en) rows.sort((a, b) => b.score - a.score || (b.s ? b.s.n : 0) - (a.s ? a.s.n : 0));
+  out.innerHTML = '<div class="list">' + rows.map(({ c, r, s }) => `
     <div class="lrow">
       <img src="${champImg(c)}" alt="">
       <div class="main"><b>${esc(c.name)}</b><div class="tags">${en ? quickNotes(c, en) : champTags(c, false)}</div></div>
-      <div class="side">${en ? `<span class="big">${r.n ? Math.round(r.w / r.n * 100) + '%' : '―'}</span>${r.n ? `${r.w}勝${r.l}敗` : '記録なし'}` : ''}
+      <div class="side">${en ? `<span class="big ${s ? wrCls(s.wr) : ''}">${s ? pct1(s.wr) : '―'}</span>${s ? `統計・${s.n}試合` : (st ? '統計なし' : '')}<br>${r.n ? `あなた ${r.w}勝${r.l}敗` : '<span class="muted">記録なし</span>'}` : ''}
         <div class="row" style="justify-content:flex-end;margin-top:4px;gap:4px">
           ${en ? `<button class="btn tiny" data-detail="${c.id}">詳しく</button>` : ''}
           <button class="btn tiny" data-unpool="${c.id}" aria-label="プールから外す">✕</button>
         </div>
       </div>
-    </div>`).join('') + '</div>'
-    + (en ? `<div class="links" style="margin-top:12px"><a href="https://lolalytics.com/lol/${lolSlug(en.id)}/counters/" target="_blank" rel="noopener">LoLalytics：${esc(en.name)} に強いチャンピオン</a><a href="https://www.op.gg/champions/${en.id.toLowerCase()}/counters" target="_blank" rel="noopener">OP.GG：${esc(en.name)} のカウンター</a></div>` : '');
+    </div>`).join('') + '</div>';
 }
 
 /* ---------- 記録タブ ---------- */
@@ -982,7 +1123,7 @@ let pickTarget = null, pkLane = '', pkClass = '';
 function openPicker(target) {
   pickTarget = target;
   // 対面・ビルドタブでレーンを選んでいれば、そのレーンで最初から絞り込む
-  pkLane = ['me', 'enemy', 'pickEnemy'].includes(target) ? state.lane : '';
+  pkLane = target === 'pickEnemy' ? pickLane() : ['me', 'enemy'].includes(target) ? state.lane : '';
   pkClass = '';
   const titles = { me:'自分のチャンピオン', enemy:'対面のチャンピオン', team:'敵チャンピオンを追加', pickEnemy:'相手のチャンピオン', pool:'マイプールを編集（タップで追加・解除）' };
   $('#pk-title').textContent = titles[target];
@@ -1068,10 +1209,15 @@ function bind() {
     const sc = e.target.closest('[data-scope]');
     if (sc && !sc.disabled) { state.statScope = sc.dataset.scope; save(); renderStats(CHM[state.me], CHM[state.enemy] || null); }
   });
-  $('#pick-out').addEventListener('click', e => {
+  $('#tab-pick').addEventListener('click', e => {
     const d = e.target.closest('[data-detail]'), u = e.target.closest('[data-unpool]');
-    if (d) { state.me = d.dataset.detail; state.enemy = state.pickEnemy; state.role = ''; state.team = state.team.filter(x => x !== state.enemy); state.tab = 'match'; save(); render(); scrollTo(0, 0); }
+    const pl = e.target.closest('[data-picklane]'), bf = e.target.closest('[data-banfor]'), pv = e.target.closest('[data-pickvs]');
+    if (d) { state.me = d.dataset.detail; state.enemy = state.pickEnemy; state.lane = pickLane(); state.role = ''; state.team = state.team.filter(x => x !== state.enemy); state.tab = 'match'; save(); render(); scrollTo(0, 0); }
     if (u) { pool = pool.filter(x => x !== u.dataset.unpool); store.set('pool', pool); renderPick(); }
+    if (pl) { state.pickLane = pl.dataset.picklane; state.banFor = ''; save(); renderPick(); }
+    if (bf) { state.banFor = bf.dataset.banfor; save(); renderPick(); }
+    if (pv) { state.pickEnemy = pv.dataset.pickvs; save(); renderPick(); $('#counter-panel').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    if (e.target.closest('#counter-more')) { counterMore = !counterMore; renderPick(); }
   });
   $('#tab-log').addEventListener('click', e => {
     const del = e.target.closest('[data-del]'), pv = e.target.closest('[data-pickvs]');
