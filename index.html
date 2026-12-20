@@ -2,74 +2,370 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Claude task</title>
+<meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
   :root {
     --bg: #f6f5f2; --surface: #ffffff; --text: #1d1c1a; --muted: #6b6862;
-    --border: #dedbd4; --accent: #d6336c;
+    --border: #dedbd4; --accent: #d6336c; --warn-bg: #fff4e0; --warn: #a35a00;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #141413; --surface: #1e1e1c; --text: #f0eee9; --muted: #a09d96;
-      --border: #34332f; --accent: #f06595; color-scheme: dark;
+      --border: #34332f; --accent: #f06595; --warn-bg: #3a2a12; --warn: #ffc26b; color-scheme: dark;
     }
   }
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--bg); color: var(--text); line-height: 1.6;
     font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+    -webkit-tap-highlight-color: transparent;
   }
-  main { max-width: 720px; margin: 0 auto; padding: 40px 16px 64px; }
-  h1 { font-size: 1.5rem; margin: 0 0 4px; }
-  p.sub { color: var(--muted); margin: 0 0 24px; font-size: .92rem; }
-  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  main { max-width: 560px; margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 16px 64px; }
+  h1 { font-size: 1.5rem; margin: 0 0 2px; }
+  p.sub { color: var(--muted); margin: 0 0 20px; font-size: .9rem; }
+  h2 { font-size: 1.05rem; margin: 36px 0 10px; }
+
+  /* ---- アプリのカード ---- */
+  ul.apps { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
   a.app {
-    display: flex; gap: 14px; align-items: center; padding: 14px 16px; text-decoration: none; color: var(--text);
-    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; text-decoration: none; color: var(--text);
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
   }
   a.app:hover, a.app:focus-visible { border-color: var(--accent); outline: none; }
-  a.app img { width: 48px; height: 48px; border-radius: 12px; flex: none; }
-  a.app b { display: block; }
-  a.app span { color: var(--muted); font-size: .88rem; }
+  a.app:active { transform: scale(.99); }
+  a.app img { width: 52px; height: 52px; border-radius: 13px; flex: none; }
+  a.app .body { min-width: 0; flex: 1; }
+  a.app b { display: block; font-size: 1rem; }
+  a.app .desc { color: var(--muted); font-size: .85rem; display: block; }
+  a.app .status { margin: 6px 0 0; padding: 0; list-style: none; font-size: .88rem; }
+  a.app .status li { overflow-wrap: anywhere; }
+  a.app .status li::before { content: "・"; color: var(--accent); }
+
+  /* ---- バックアップ ---- */
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
+  .nudge { background: var(--warn-bg); color: var(--warn); border-radius: 10px; padding: 8px 12px; font-size: .9rem; margin: 0 0 12px; }
+  .last { color: var(--muted); font-size: .88rem; margin: 0 0 12px; }
+  .checks { display: grid; gap: 4px; margin: 0 0 14px; }
+  .checks label { display: flex; gap: 10px; align-items: center; padding: 6px 2px; font-size: .95rem; }
+  .checks input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+  .checks .n { color: var(--muted); font-size: .82rem; margin-left: auto; text-align: right; }
+  .checks label.off { opacity: .45; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  button, .btn {
+    font: inherit; font-size: .95rem; padding: 10px 16px; border-radius: 12px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--surface); color: var(--text); flex: 1; min-width: 140px;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  .modes { display: grid; gap: 6px; margin: 4px 0 14px; }
+  .modes label { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; font-size: .92rem; }
+  .modes input { margin-top: 4px; accent-color: var(--accent); }
+  .modes small { display: block; color: var(--muted); }
+  .note { color: var(--muted); font-size: .8rem; margin: 12px 0 0; }
+  #restore[hidden] { display: none; }
+  #restore { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 16px; }
+  #restore h3 { font-size: .98rem; margin: 0 0 4px; }
+  #restore .meta { color: var(--muted); font-size: .85rem; margin: 0 0 10px; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(20px);
+    background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 999px; font-size: .9rem;
+    opacity: 0; pointer-events: none; transition: .2s; max-width: 90vw;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%); }
 </style>
 </head>
 <body>
 <main>
   <h1>Claude task</h1>
   <p class="sub">アプリ一覧</p>
-  <ul>
-    <li>
-      <a class="app" href="artist-finder/">
-        <img src="artist-finder/icon-192.png" alt="">
-        <div><b>似てるアーティスト探し</b><span>今聴いている曲・アーティストから、似ているアーティストや雰囲気の近い曲を探します。</span></div>
-      </a>
-    </li>
-    <li>
-      <a class="app" href="lol-matchup/">
-        <img src="lol-matchup/icon-192.png" alt="">
-        <div><b>LoL 相性ナビ</b><span>対面のチャンピオンとの相性のポイントと、相手に合わせたビルドを表示します。</span></div>
-      </a>
-    </li>
-    <li>
-      <a class="app" href="idea-lab/">
-        <img src="idea-lab/icon-192.png" alt="">
-        <div><b>アイデア工房</b><span>アイデアをゼロから出す・まとめる・みがくためのノート。Claudeへの相談文も作れます。</span></div>
-      </a>
-    </li>
-    <li>
-      <a class="app" href="beat-maker/">
-        <img src="beat-maker/icon-192.png" alt="">
-        <div><b>ビートメーカー</b><span>マス目をタップしてドラムのリズムを打ち込み、実際の音で鳴らします。8ビートやシャッフルなど定番パターン入り。</span></div>
-      </a>
-    </li>
-    <li>
-      <a class="app" href="karaoke-note/">
-        <img src="karaoke-note/icon-192.png" alt="">
-        <div><b>カラオケ手帳</b><span>持ち歌・キー・点数・練習したい曲を記録。マイクで音域を測って、最高音が出るかも分かります。</span></div>
-      </a>
-    </li>
-  </ul>
+  <ul class="apps" id="apps"></ul>
+
+  <h2 id="backup-h">バックアップ</h2>
+  <section class="panel" aria-labelledby="backup-h">
+    <p class="nudge" id="nudge" hidden></p>
+    <p class="last" id="last"></p>
+    <div class="checks" id="exportChecks"></div>
+    <div class="row">
+      <button class="primary" id="exportBtn">書き出す（ダウンロード）</button>
+      <button id="importBtn">ファイルから戻す</button>
+    </div>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+
+    <div id="restore" hidden>
+      <h3>このファイルから戻す</h3>
+      <p class="meta" id="restoreMeta"></p>
+      <div class="checks" id="restoreChecks"></div>
+      <div class="modes">
+        <label><input type="radio" name="mode" value="merge" checked>
+          <span>今のデータを残す<small>このスマホに無い項目だけを追加します。</small></span></label>
+        <label><input type="radio" name="mode" value="overwrite">
+          <span>上書きする<small>選んだアプリのデータをファイルの内容に置きかえます。先に今のデータを自動でダウンロードします。</small></span></label>
+      </div>
+      <div class="row">
+        <button class="primary" id="restoreBtn">戻す</button>
+        <button id="cancelBtn">やめる</button>
+      </div>
+    </div>
+    <p class="note">データはこのスマホ（ブラウザ）の中だけに保存されています。APIキーやトークンなどの秘密の設定は書き出しません。</p>
+  </section>
 </main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+'use strict';
+/* ==========================================================
+   アプリの設定表。アプリが増えたら1項目足すだけでよい。
+   - prefix  : そのアプリが localStorage のキーの先頭に付けている文字列
+   - summary : get(キー) で読んだデータから「今の状態」を1〜2行の配列で返す。
+               データが無いときは空配列を返す（ひとこと説明だけが表示される）。
+   - count   : バックアップ画面に出す件数（例「試合 12件」）。
+   get(キー) は JSON として読めれば読んだ値、読めなければ文字列、無ければ null を返す。
+   ここではデータを読むだけで、各アプリのデータには書き込まない。
+   ========================================================== */
+const APPS = [
+  {
+    id: 'artist-finder', name: '似てるアーティスト探し', prefix: 'artistFinder.',
+    desc: '今聴いている曲から、似ているアーティストや曲を探します。',
+    summary(get) {
+      const favs = arr(get('favs')).filter(s => typeof s === 'string');
+      if (!favs.length) return [];
+      return [`お気に入り ${favs.length}組`, `今日のおすすめ：${pick(favs)}`];
+    },
+    count: get => `お気に入り ${arr(get('favs')).length}組`,
+  },
+  {
+    id: 'lol-matchup', name: 'LoL 相性ナビ', prefix: 'lolMatchup.',
+    desc: '対面との相性のポイントと、相手に合わせたビルドを表示します。',
+    summary(get) {
+      const rs = arr(get('records')).filter(r => r && typeof r === 'object' && r.vs);
+      if (!rs.length) return [];
+      const w = rs.filter(r => r.win).length;
+      const by = {};
+      for (const r of rs) { const o = by[r.vs] = by[r.vs] || { n: 0, w: 0 }; o.n++; if (r.win) o.w++; }
+      const hard = Object.entries(by).filter(([, o]) => o.n >= 2 && o.w / o.n < 0.5)
+        .sort((a, b) => a[1].w / a[1].n - b[1].w / b[1].n || b[1].n - a[1].n).slice(0, 3)
+        .map(([id, o]) => `${champName(id)} ${Math.round(o.w / o.n * 100)}%`);
+      return [`${rs.length}試合 ${w}勝${rs.length - w}敗（勝率 ${Math.round(w / rs.length * 100)}%）`,
+              hard.length ? `苦手：${hard.join('、')}` : '苦手な相手はまだいません'];
+    },
+    count: get => `試合 ${arr(get('records')).length}件・メモ ${Object.keys(obj(get('notes'))).length}件`,
+  },
+  {
+    id: 'idea-lab', name: 'アイデア工房', prefix: 'ideaLab.',
+    desc: 'アイデアを出す・まとめる・みがくためのノート。',
+    summary(get) {
+      const ideas = arr(get('ideas')).filter(i => i && typeof i === 'object');
+      if (!ideas.length) return [];
+      const latest = ideas.reduce((a, b) => ((b.created || 0) > (a.created || 0) ? b : a));
+      return [`アイデア ${ideas.length}件`, `最新：${latest.title || '（無題）'}`];
+    },
+    count: get => `アイデア ${arr(get('ideas')).length}件`,
+  },
+  {
+    id: 'beat-maker', name: 'ビートメーカー', prefix: 'beatMaker.',
+    desc: 'マス目をタップしてドラムのリズムを打ち込み、実際の音で鳴らします。',
+    summary(get) {
+      const saved = arr(get('saved')).filter(s => s && typeof s === 'object');
+      if (!saved.length) return [];
+      const latest = saved.reduce((a, b) => ((b.at || 0) > (a.at || 0) ? b : a));
+      return [`保存したパターン ${saved.length}個`, `最近：${latest.name || '（無題）'}`];
+    },
+    count: get => `パターン ${arr(get('saved')).length}個`,
+  },
+  {
+    id: 'karaoke-note', name: 'カラオケ手帳', prefix: 'karaokeNote.',
+    desc: '持ち歌・キー・点数を記録。マイクで音域も測れます。',
+    summary(get) {
+      const songs = arr(get('songs')).filter(s => s && typeof s === 'object' && s.title);
+      if (!songs.length) return [];
+      const own = songs.filter(s => s.status === 'own');
+      const latest = songs.reduce((a, b) => ((b.created || 0) > (a.created || 0) ? b : a));
+      const lines = [`持ち歌 ${own.length}曲・練習中 ${songs.length - own.length}曲（最近追加：${songTitle(latest)}）`];
+      if (own.length) lines.push(`今日歌う曲：${songTitle(pickToday(own))}`);
+      return lines;
+    },
+    count: get => `曲 ${arr(get('songs')).length}件`,
+  },
+];
+
+// ホーム画面自身の保存用（各アプリのデータとは別）
+const HOME = 'home.';
+// 秘密情報はキー名で判定して、書き出し・読み込みの両方から外す
+const SECRET = /token|secret|passw|api[_-]?key|(^|[._])key$|_key$/i;
+
+/* ---------- 小さな道具 ---------- */
+const $ = id => document.getElementById(id);
+const arr = v => (Array.isArray(v) ? v : []);
+const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const songTitle = s => s.title + (s.artist ? `／${s.artist}` : '');
+function pickToday(a) {   // 1日の間は同じ曲になるように、日付から選ぶ
+  const d = new Date(); let n = d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate();
+  n = (n * 2654435761) >>> 0;
+  return a[n % a.length];
+}
+function h(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+let toastTimer;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600); }
+function parse(v) { if (v == null) return null; try { return JSON.parse(v); } catch { return v; } }
+
+// source（キー → 文字列）とプレフィックスから get(キー) を作る
+const lsSource = () => { const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); o[k] = localStorage.getItem(k); } } catch {} return o; };
+const makeGet = (src, prefix) => key => parse(Object.prototype.hasOwnProperty.call(src, prefix + key) ? src[prefix + key] : null);
+const keysOf = (src, app) => Object.keys(src).filter(k => k.startsWith(app.prefix) && !SECRET.test(k));
+
+/* ---------- LoL のチャンピオン名（日本語） ----------
+   LoL 相性ナビがキャッシュした Data Dragon のデータがあればそれを使い、無ければ取りに行く。 */
+let CHAMP = {};
+function champName(id) { return CHAMP[id] || id; }
+async function loadChampNames() {
+  const recs = arr(makeGet(lsSource(), 'lolMatchup.')('records'));
+  if (!recs.length) return;
+  try {
+    let v = makeGet(lsSource(), 'lolMatchup.')('version');
+    if (typeof v !== 'string' || !v) v = (await (await fetch('https://ddragon.leagueoflegends.com/api/versions.json')).json())[0];
+    const url = `https://ddragon.leagueoflegends.com/cdn/${v}/data/ja_JP/champion.json`;
+    const res = (('caches' in window) && await caches.match(url)) || await fetch(url);
+    const data = await res.json();
+    for (const c of Object.values(data.data)) CHAMP[c.id] = c.name;
+    renderApps();
+  } catch { /* 名前が取れなくても英語のIDのまま表示する */ }
+}
+
+/* ---------- アプリのカード ---------- */
+function renderApps() {
+  const src = lsSource();
+  const ul = $('apps'); ul.textContent = '';
+  for (const app of APPS) {
+    let lines = [];
+    try { lines = arr(app.summary(makeGet(src, app.prefix))).filter(l => typeof l === 'string' && l); } catch { lines = []; }
+    const a = h('a', 'app'); a.href = app.id + '/';
+    const img = h('img'); img.src = app.id + '/icon-192.png'; img.alt = '';
+    const body = h('div', 'body');
+    body.append(h('b', '', app.name), h('span', 'desc', app.desc));
+    if (lines.length) { const st = h('ul', 'status'); for (const l of lines.slice(0, 2)) st.append(h('li', '', l)); body.append(st); }
+    a.append(img, body);
+    const li = h('li'); li.append(a); ul.append(li);
+  }
+}
+
+/* ---------- バックアップ ---------- */
+function stamp() { const d = new Date(); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; }
+function download(data, name) {
+  const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function collect(apps) {
+  const src = lsSource(), data = {};
+  for (const app of apps) for (const k of keysOf(src, app)) data[k] = src[k];
+  return { app: 'claude-task-backup', v: 1, at: new Date().toISOString(), data };
+}
+function renderChecks(el, src, name) {
+  el.textContent = '';
+  for (const app of APPS) {
+    const n = keysOf(src, app).length;
+    const lab = h('label', n ? '' : 'off');
+    const cb = h('input'); cb.type = 'checkbox'; cb.name = name; cb.value = app.id; cb.checked = n > 0; cb.disabled = n === 0;
+    let info = 'データなし';
+    if (n) { try { info = app.count ? app.count(makeGet(src, app.prefix)) : `${n}項目`; } catch { info = `${n}項目`; } }
+    lab.append(cb, h('span', '', app.name), h('span', 'n', info));
+    el.append(lab);
+  }
+}
+const checked = el => APPS.filter(a => el.querySelector(`input[value="${a.id}"]`)?.checked);
+
+function renderLast() {
+  const at = Date.parse(localStorage.getItem(HOME + 'lastBackup') || '');
+  const days = isNaN(at) ? null : Math.floor((Date.now() - at) / 86400000);
+  const hasData = APPS.some(a => keysOf(lsSource(), a).length);
+  $('last').textContent = days == null ? 'まだバックアップしていません。'
+    : `前回のバックアップ：${days === 0 ? '今日' : days + '日前'}（${new Date(at).toLocaleDateString('ja-JP')}）`;
+  const nudge = $('nudge');
+  nudge.hidden = !hasData || (days != null && days < 14);
+  nudge.textContent = days == null ? 'まだ一度もバックアップしていません。そろそろバックアップを。' : `${days}日バックアップしていません。そろそろバックアップを。`;
+}
+
+$('exportBtn').onclick = () => {
+  const apps = checked($('exportChecks'));
+  if (!apps.length) { toast('書き出すアプリを選んでください'); return; }
+  const b = collect(apps);
+  download(b, `claude-task-backup-${stamp()}.json`);
+  if (apps.length === APPS.filter(a => keysOf(lsSource(), a).length).length) {
+    try { localStorage.setItem(HOME + 'lastBackup', b.at); } catch {}
+  }
+  renderLast();
+  toast(`${Object.keys(b.data).length}項目を書き出しました`);
+};
+
+let pending = null;   // 読み込んだバックアップの data
+$('importBtn').onclick = () => $('file').click();
+$('file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    if (!j || j.app !== 'claude-task-backup' || typeof j.data !== 'object' || !j.data) throw 0;
+    const data = {};
+    for (const [k, v] of Object.entries(j.data)) {
+      if (typeof v === 'string' && !SECRET.test(k) && APPS.some(a => k.startsWith(a.prefix))) data[k] = v;
+    }
+    pending = data;
+    const at = Date.parse(j.at);
+    $('restoreMeta').textContent = `作成日時：${isNaN(at) ? '不明' : new Date(at).toLocaleString('ja-JP')}`;
+    renderChecks($('restoreChecks'), data, 'restore');
+    $('restore').hidden = false;
+    $('restore').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch {
+    toast('このファイルはバックアップとして読み込めませんでした');
+  }
+};
+$('cancelBtn').onclick = () => { pending = null; $('restore').hidden = true; };
+$('restoreBtn').onclick = () => {
+  if (!pending) return;
+  const apps = checked($('restoreChecks'));
+  if (!apps.length) { toast('戻すアプリを選んでください'); return; }
+  const mode = document.querySelector('input[name="mode"]:checked').value;
+  const names = apps.map(a => a.name).join('、');
+  if (!confirm(mode === 'overwrite'
+    ? `${names} のデータを、ファイルの内容で上書きします。\n（先に今のデータをダウンロードします）\nよろしいですか？`
+    : `${names} に、このスマホに無い項目だけを追加します。よろしいですか？`)) return;
+  try {
+    if (mode === 'overwrite') {
+      // 失敗しても戻せるように、先に今のデータ（全アプリ分）を保存しておく
+      download(collect(APPS), `claude-task-before-restore-${stamp()}.json`);
+      const src = lsSource();
+      for (const app of apps) {
+        for (const k of keysOf(src, app)) localStorage.removeItem(k);   // 秘密の設定は keysOf で除外済みなので残る
+        for (const k of keysOf(pending, app)) localStorage.setItem(k, pending[k]);
+      }
+    } else {
+      for (const app of apps) for (const k of keysOf(pending, app)) if (localStorage.getItem(k) === null) localStorage.setItem(k, pending[k]);
+    }
+    toast('戻しました');
+  } catch {
+    toast('保存できませんでした（容量がいっぱいかもしれません）');
+  }
+  pending = null; $('restore').hidden = true;
+  refresh();
+};
+
+function refresh() { renderApps(); renderChecks($('exportChecks'), lsSource(), 'export'); renderLast(); }
+refresh();
+loadChampNames();
+// 別のタブでアプリを使って戻ってきたときに表示を新しくする
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !pending) refresh(); });
+
+/* ---------- PWA ---------- */
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
 </body>
 </html>
