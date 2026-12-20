@@ -1,7 +1,7 @@
 // アプリの画面（このフォルダ内のファイル）だけをキャッシュする。
 // まずネットから取りに行き、つながらないときだけキャッシュを使う。
 // 外部への通信には一切手を出さない。
-const CACHE = 'karaoke-note-v1';
+const CACHE = 'karaoke-note-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

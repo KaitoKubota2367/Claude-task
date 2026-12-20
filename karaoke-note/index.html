@@ -105,6 +105,14 @@
   .verdict.ok { background: var(--ok-soft); color: var(--ok); }
   .verdict.edge { background: var(--edge-soft); color: var(--edge); }
   .verdict.ng { background: var(--ng-soft); color: var(--ng); }
+  .links { display: grid; gap: 8px; margin-top: 8px; }
+  a.btn {
+    display: flex; align-items: center; justify-content: center; min-height: 42px; padding: 8px 14px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--surface2); color: var(--text); text-decoration: none; text-align: center;
+  }
+  a.btn:hover { border-color: var(--accent); }
+  a.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  a.btn.off { opacity: .5; pointer-events: none; }
   .notesel { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
 
   /* 点数 */
@@ -207,6 +215,7 @@
       <div class="ar" id="pickArtist">下のボタンでランダムに選びます</div>
       <div class="chips" id="pickChips"></div>
       <div class="btns" id="pickBtns" hidden>
+        <a class="btn" id="pickMusic" target="_blank" rel="noopener">🎵 YouTube Music で聞く</a>
         <button id="pickOpen">詳細・点数を記録</button>
       </div>
     </div>
@@ -323,6 +332,13 @@
     </div>
   </div>
   <div class="verdict" id="fVerdict"></div>
+  <h3>聞く・探す</h3>
+  <div class="links" id="fLinks">
+    <a class="btn" id="lnMusic" target="_blank" rel="noopener">🎵 YouTube Music で開く</a>
+    <a class="btn" id="lnKey" target="_blank" rel="noopener">🔎 キー違いの動画を探す</a>
+    <a class="btn" id="lnKaraoke" target="_blank" rel="noopener">🎤 カラオケ音源を探す</a>
+  </div>
+  <p class="hint" id="fLinksHint" style="margin:6px 0 0"></p>
   <label class="f" for="fMemo">メモ（サビの入り、気をつけるところ など）</label>
   <textarea id="fMemo"></textarea>
 
@@ -554,7 +570,7 @@
     $('#scoreArea').hidden = !editing;
     $('#sScore').value = ''; $('#sDate').value = today();
     $('#artistList').innerHTML = [...new Set(songs.map(x => x.artist).filter(Boolean))].map(a => `<option value="${esc(a)}">`).join('');
-    renderScores(); updateFormVerdict();
+    renderScores(); updateFormVerdict(); updateLinks();
     openSheet($('#songSheet'));
     if (!editing) setTimeout(() => $('#fTitle').focus(), 220);
   }
@@ -584,6 +600,31 @@
     v.innerHTML = h;
   }
   ['#fTop', '#fBottom', '#fKey'].forEach(s => $(s).addEventListener('change', updateFormVerdict));
+
+  /* ---------- YouTube / YouTube Music で聞く・探す ---------- */
+  const ytSearch = q => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+  const ytmSearch = q => 'https://music.youtube.com/search?q=' + encodeURIComponent(q);
+  const keyWord = k => 'キー' + (k > 0 ? '+' : '-') + Math.abs(k); // 動画タイトルでよく使われる書き方
+  function songLinks(title, artist, key) {
+    const base = [title, artist].filter(Boolean).join(' ');
+    return {
+      music: ytmSearch(base),
+      key: ytSearch(base + ' ' + (key ? keyWord(key) : 'キー変更')),
+      karaoke: ytSearch(base + ' カラオケ'),
+    };
+  }
+  function updateLinks() {
+    const title = $('#fTitle').value.trim(), artist = $('#fArtist').value.trim(), key = Number($('#fKey').value);
+    const l = songLinks(title, artist, key);
+    $('#lnMusic').href = l.music; $('#lnKey').href = l.key; $('#lnKaraoke').href = l.karaoke;
+    $('#lnKey').textContent = key ? `🔎 「${keyWord(key)}」の動画を探す` : '🔎 キー違いの動画を探す';
+    $$('#fLinks a').forEach(a => a.classList.toggle('off', !title));
+    $('#fLinksHint').textContent = !title ? '曲名を入れると使えます。'
+      : key ? `「自分に合うキー」（${keyLabel(key)}）で YouTube を検索します。見つからないときは、カラオケ音源を探すか、キーを変えて試してください。`
+      : '「自分に合うキー」を選ぶと、そのキーにした動画を YouTube で探せます。';
+  }
+  ['#fTitle', '#fArtist'].forEach(s => $(s).addEventListener('input', updateLinks));
+  $('#fKey').addEventListener('change', updateLinks);
 
   function collectForm() {
     return {
@@ -724,6 +765,7 @@
       $('#pickTitle').textContent = result.title;
       $('#pickArtist').textContent = result.artist || '';
       $('#pickChips').innerHTML = songChips(result) + (result.status === 'practice' ? '<span class="chip">練習中</span>' : '');
+      $('#pickMusic').href = songLinks(result.title, result.artist, result.key || 0).music;
       $('#pickBtns').hidden = false;
       $('#pickGo').textContent = '🎲 もう一回選ぶ';
       recentPicks = [result.id, ...recentPicks.filter(x => x !== result.id)].slice(0, 5);
