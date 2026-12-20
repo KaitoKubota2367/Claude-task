@@ -1,0 +1,997 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>カラオケ手帳</title>
+<meta name="description" content="持ち歌・キー・点数・練習したい曲を記録。マイクで自分の音域を測って、その曲の最高音が出るかも分かります。">
+<meta name="theme-color" content="#7048e8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root {
+    --bg: #f6f5f2; --surface: #ffffff; --surface2: #f0eee9; --text: #1d1c1a; --muted: #6b6862;
+    --border: #dedbd4; --accent: #7048e8; --accent-soft: #efeafe; --on-accent: #ffffff;
+    --ok: #2b8a3e; --ok-soft: #e6f6ea; --edge: #b35c00; --edge-soft: #fff1dc; --ng: #c92a2a; --ng-soft: #fdeaea;
+    --star: #f59f00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141413; --surface: #1e1e1c; --surface2: #282825; --text: #f0eee9; --muted: #a09d96;
+      --border: #34332f; --accent: #9775fa; --accent-soft: #2a2140; --on-accent: #120b24;
+      --ok: #69db7c; --ok-soft: #17301d; --edge: #ffa94d; --edge-soft: #3a2a15; --ng: #ff8787; --ng-soft: #3d1c1c;
+      --star: #fcc419; color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text); line-height: 1.6;
+    font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+  }
+  header { max-width: 720px; margin: 0 auto; padding: 20px 16px 4px; display: flex; align-items: center; gap: 8px; }
+  header .t { flex: 1; }
+  header h1 { font-size: 1.3rem; margin: 0; }
+  header p { margin: 0; color: var(--muted); font-size: .85rem; }
+  main { max-width: 720px; margin: 0 auto; padding: 8px 16px calc(96px + env(safe-area-inset-bottom)); }
+  section.tab { display: none; }
+  section.tab.on { display: block; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin: 12px 0; }
+  .card h2 { font-size: 1rem; margin: 0 0 4px; }
+  .hint { color: var(--muted); font-size: .85rem; margin: 0 0 12px; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  button {
+    border: 1px solid var(--border); background: var(--surface2); border-radius: 10px; padding: 9px 14px;
+    cursor: pointer; min-height: 42px;
+  }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  button.ghost { background: transparent; }
+  button.danger { color: var(--ng); background: transparent; }
+  button.small { min-height: 34px; padding: 4px 10px; font-size: .88rem; }
+  button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  input[type=text], input[type=number], input[type=date], input[type=search], textarea, select {
+    width: 100%; border: 1px solid var(--border); background: var(--bg); border-radius: 10px; padding: 10px 12px; min-height: 44px;
+  }
+  textarea { resize: vertical; min-height: 64px; }
+  label.f { display: block; font-size: .85rem; color: var(--muted); margin: 12px 0 4px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row > .grow { flex: 1; min-width: 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  label.chk { display: flex; gap: 8px; align-items: center; padding: 6px 0; cursor: pointer; }
+  label.chk input { width: 20px; height: 20px; accent-color: var(--accent); }
+
+  /* 曲リスト */
+  .tools { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 12px 0; }
+  .tools select { width: auto; }
+  .songs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .song {
+    width: 100%; text-align: left; display: block; padding: 12px 14px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 14px; min-height: 0;
+  }
+  .song:hover { border-color: var(--accent); }
+  .song .tt { font-weight: 600; }
+  .song .ar { color: var(--muted); font-size: .85rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .chip { font-size: .78rem; padding: 1px 8px; border-radius: 99px; background: var(--surface2); color: var(--text); white-space: nowrap; }
+  .chip.key { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .chip.ok { background: var(--ok-soft); color: var(--ok); }
+  .chip.edge { background: var(--edge-soft); color: var(--edge); }
+  .chip.ng { background: var(--ng-soft); color: var(--ng); }
+  .empty { text-align: center; color: var(--muted); padding: 32px 8px; font-size: .92rem; }
+  .count { color: var(--muted); font-size: .85rem; margin: 0 0 6px; }
+
+  /* 今日の1曲 */
+  .pick { text-align: center; padding: 28px 16px; }
+  .pick .big { font-size: 1.5rem; font-weight: 700; line-height: 1.35; min-height: 2em; word-break: break-word; }
+  .pick .ar { color: var(--muted); }
+  .pick.spin .big { color: var(--muted); }
+  .pick .chips { justify-content: center; }
+  .pick .btns { justify-content: center; }
+  button.huge { font-size: 1.1rem; padding: 14px 20px; width: 100%; }
+
+  /* 音域チェッカー */
+  .meter { text-align: center; padding: 8px 0 4px; }
+  .meter .note { font-size: 3rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .meter .sub { color: var(--muted); font-size: .9rem; min-height: 1.5em; }
+  canvas#trace { width: 100%; height: 180px; display: block; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); }
+  .rng { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .rng div { background: var(--surface2); border-radius: 10px; padding: 8px 10px; text-align: center; }
+  .rng small { display: block; color: var(--muted); font-size: .78rem; }
+  .rng b { font-size: 1.2rem; }
+  .verdict { border-radius: 10px; padding: 10px 12px; margin-top: 10px; font-size: .9rem; background: var(--surface2); }
+  .verdict.ok { background: var(--ok-soft); color: var(--ok); }
+  .verdict.edge { background: var(--edge-soft); color: var(--edge); }
+  .verdict.ng { background: var(--ng-soft); color: var(--ng); }
+  .notesel { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+
+  /* 点数 */
+  .scores { list-style: none; margin: 8px 0 0; padding: 0; }
+  .scores li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); font-size: .92rem; }
+  .scores li .s { font-weight: 700; min-width: 4.5em; font-variant-numeric: tabular-nums; }
+  .scores li .m { color: var(--muted); flex: 1; font-size: .85rem; }
+  .scores li.best .s { color: var(--star); }
+  .stat3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+  .stat3 div { background: var(--surface2); border-radius: 10px; padding: 6px; text-align: center; }
+  .stat3 small { display: block; color: var(--muted); font-size: .75rem; }
+  .stat3 b { font-variant-numeric: tabular-nums; }
+  .addscore { display: grid; grid-template-columns: 1fr 1.3fr auto; gap: 6px; margin-top: 8px; }
+
+  /* 下のタブ */
+  nav.tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--border);
+    display: flex; justify-content: center; padding-bottom: env(safe-area-inset-bottom); z-index: 5;
+  }
+  nav.tabs .in { display: grid; grid-template-columns: repeat(4, 1fr); width: 100%; max-width: 720px; }
+  nav.tabs button {
+    border: 0; border-radius: 0; background: transparent; padding: 8px 2px 10px; color: var(--muted);
+    display: flex; flex-direction: column; align-items: center; gap: 0; font-size: .76rem; min-height: 60px;
+  }
+  nav.tabs button span { font-size: 1.35rem; line-height: 1.3; }
+  nav.tabs button.on { color: var(--accent); font-weight: 600; }
+
+  /* シート */
+  .sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; z-index: 10; }
+  .sheet-bg.on { display: block; }
+  .sheet {
+    position: fixed; left: 0; right: 0; bottom: 0; max-height: 92vh; overflow-y: auto; z-index: 11;
+    background: var(--surface); border-radius: 18px 18px 0 0; padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
+    transform: translateY(105%); transition: transform .2s ease; max-width: 720px; margin: 0 auto; visibility: hidden;
+  }
+  .sheet.on { transform: none; visibility: visible; }
+  .sheet .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .sheet .top h2 { margin: 0; font-size: 1.05rem; }
+  .sheet h3 { font-size: .95rem; margin: 20px 0 0; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: var(--text); color: var(--bg); padding: 8px 16px; border-radius: 99px; font-size: .9rem;
+    opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 20; white-space: nowrap;
+  }
+  .toast.on { opacity: 1; }
+  details summary { cursor: pointer; color: var(--muted); font-size: .9rem; padding: 4px 0; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div class="t">
+    <h1>🎤 カラオケ手帳</h1>
+    <p>持ち歌・キー・点数・音域をまとめて記録</p>
+  </div>
+  <button class="ghost" id="openBackup" aria-label="バックアップ">⚙️</button>
+</header>
+
+<main>
+  <!-- 持ち歌 -->
+  <section class="tab on" id="tab-own">
+    <button class="primary huge" data-add="own" style="margin-top:12px">＋ 持ち歌を追加</button>
+    <div class="tools">
+      <input type="search" id="qOwn" placeholder="曲名・歌手でさがす" aria-label="曲名・歌手でさがす">
+      <select id="sortOwn" aria-label="並べかえ">
+        <option value="new">追加が新しい順</option>
+        <option value="title">曲名順</option>
+        <option value="best">最高点順</option>
+        <option value="recent">最近歌った順</option>
+        <option value="times">よく歌う順</option>
+        <option value="fit">音域に合う順</option>
+      </select>
+    </div>
+    <p class="count" id="countOwn"></p>
+    <ul class="songs" id="listOwn"></ul>
+  </section>
+
+  <!-- 練習したい -->
+  <section class="tab" id="tab-practice">
+    <button class="primary huge" data-add="practice" style="margin-top:12px">＋ 練習したい曲を追加</button>
+    <div class="tools">
+      <input type="search" id="qPractice" placeholder="曲名・歌手でさがす" aria-label="曲名・歌手でさがす">
+      <select id="sortPractice" aria-label="並べかえ">
+        <option value="new">追加が新しい順</option>
+        <option value="title">曲名順</option>
+        <option value="best">最高点順</option>
+        <option value="recent">最近歌った順</option>
+        <option value="fit">音域に合う順</option>
+      </select>
+    </div>
+    <p class="count" id="countPractice"></p>
+    <ul class="songs" id="listPractice"></ul>
+  </section>
+
+  <!-- 今日の1曲 -->
+  <section class="tab" id="tab-pick">
+    <div class="card pick" id="pickCard">
+      <div class="big" id="pickTitle">何を歌う？</div>
+      <div class="ar" id="pickArtist">下のボタンでランダムに選びます</div>
+      <div class="chips" id="pickChips"></div>
+      <div class="btns" id="pickBtns" hidden>
+        <button id="pickOpen">詳細・点数を記録</button>
+      </div>
+    </div>
+    <button class="primary huge" id="pickGo">🎲 今日歌う曲を選ぶ</button>
+    <div class="card">
+      <h2>選ぶ条件</h2>
+      <label class="chk"><input type="checkbox" id="pkOwn" checked> 持ち歌から選ぶ</label>
+      <label class="chk"><input type="checkbox" id="pkPractice"> 練習したい曲からも選ぶ</label>
+      <label class="chk"><input type="checkbox" id="pkFit"> 自分の音域で歌える曲だけ</label>
+      <label class="chk"><input type="checkbox" id="pkRecent" checked> 最近選んだ5曲は外す</label>
+      <label class="chk"><input type="checkbox" id="pkRare"> しばらく歌っていない曲を出やすくする</label>
+      <p class="hint" id="pickInfo" style="margin:6px 0 0"></p>
+    </div>
+  </section>
+
+  <!-- 音域 -->
+  <section class="tab" id="tab-range">
+    <div class="card">
+      <h2>音域チェッカー</h2>
+      <p class="hint">スマホのマイクで声の高さを測ります。「あー」と一番低い声から一番高い声までゆっくり出してください。同じ高さを少し伸ばすと記録されます。</p>
+      <div class="meter">
+        <div class="note" id="mNote">－</div>
+        <div class="sub" id="mSub">マイクは止まっています</div>
+      </div>
+      <canvas id="trace" aria-label="声の高さのグラフ"></canvas>
+      <div class="rng">
+        <div><small>今回の一番低い音</small><b id="sLow">－</b></div>
+        <div><small>今回の一番高い音</small><b id="sHigh">－</b></div>
+      </div>
+      <div class="btns">
+        <button class="primary" id="micBtn" style="flex:1">🎙️ 測定スタート</button>
+        <button id="sReset">今回の記録をリセット</button>
+      </div>
+      <div class="btns">
+        <button id="sSave" style="flex:1" disabled>今回の結果を自分の音域に反映</button>
+      </div>
+      <p class="hint" style="margin:8px 0 0">反映すると、記録より低い音・高い音が出たときだけ更新されます。</p>
+    </div>
+
+    <div class="card">
+      <h2>自分の音域</h2>
+      <p class="hint">測った結果が入ります。手で直すこともできます。▶で音を鳴らして確かめられます。</p>
+      <div class="grid2">
+        <div>
+          <label class="f" for="rLow">一番低い音</label>
+          <div class="notesel"><select id="rLow"></select><button class="small" data-play="rLow" aria-label="低い音を鳴らす">▶</button></div>
+        </div>
+        <div>
+          <label class="f" for="rHigh">一番高い音</label>
+          <div class="notesel"><select id="rHigh"></select><button class="small" data-play="rHigh" aria-label="高い音を鳴らす">▶</button></div>
+        </div>
+      </div>
+      <p class="hint" id="rangeInfo" style="margin:10px 0 0"></p>
+    </div>
+
+    <div class="card">
+      <h2>持ち歌の判定</h2>
+      <p class="hint">曲に「最高音」を入れておくと、今のキーで出るかどうかを判定します。</p>
+      <div id="fitSummary"></div>
+    </div>
+
+    <details class="card">
+      <summary>音の名前について</summary>
+      <p class="hint" style="margin:8px 0 0">カラオケでよく使う呼び方（mid2G・hiA など）と、国際式（G4・A4 など）を併記しています。<br>
+      mid2C ＝ C4（ピアノの真ん中のド）、hiA ＝ A4（440Hz）、hiC ＝ C5。<br>
+      キー＋1 で半音1つ上がります。</p>
+    </details>
+  </section>
+</main>
+
+<nav class="tabs" aria-label="画面きりかえ">
+  <div class="in">
+    <button class="on" data-tab="own"><span>🎤</span>持ち歌</button>
+    <button data-tab="practice"><span>📝</span>練習したい</button>
+    <button data-tab="pick"><span>🎲</span>今日の1曲</button>
+    <button data-tab="range"><span>📈</span>音域</button>
+  </div>
+</nav>
+
+<div class="sheet-bg" id="sheetBg"></div>
+
+<!-- 曲の編集 -->
+<div class="sheet" id="songSheet" role="dialog" aria-modal="true" aria-labelledby="songSheetTitle">
+  <div class="top">
+    <h2 id="songSheetTitle">曲を追加</h2>
+    <button class="ghost" data-close>閉じる</button>
+  </div>
+  <label class="f" for="fTitle">曲名</label>
+  <input type="text" id="fTitle" autocomplete="off">
+  <label class="f" for="fArtist">歌手</label>
+  <input type="text" id="fArtist" autocomplete="off" list="artistList">
+  <datalist id="artistList"></datalist>
+  <div class="grid2">
+    <div>
+      <label class="f" for="fStatus">区分</label>
+      <select id="fStatus">
+        <option value="own">持ち歌</option>
+        <option value="practice">練習したい</option>
+      </select>
+    </div>
+    <div>
+      <label class="f" for="fKey">自分に合うキー</label>
+      <select id="fKey"></select>
+    </div>
+  </div>
+  <div class="grid2">
+    <div>
+      <label class="f" for="fTop">最高音（原曲）</label>
+      <div class="notesel"><select id="fTop"></select><button class="small" data-play="fTopKey" aria-label="キーを変えた最高音を鳴らす">▶</button></div>
+    </div>
+    <div>
+      <label class="f" for="fBottom">最低音（原曲・任意）</label>
+      <div class="notesel"><select id="fBottom"></select><button class="small" data-play="fBottomKey" aria-label="キーを変えた最低音を鳴らす">▶</button></div>
+    </div>
+  </div>
+  <div class="verdict" id="fVerdict"></div>
+  <label class="f" for="fMemo">メモ（サビの入り、気をつけるところ など）</label>
+  <textarea id="fMemo"></textarea>
+
+  <div id="scoreArea">
+    <h3>点数の記録</h3>
+    <div class="stat3" id="scoreStats"></div>
+    <div class="addscore">
+      <input type="number" id="sScore" inputmode="decimal" min="0" max="100" step="0.001" placeholder="点数" aria-label="点数">
+      <input type="date" id="sDate" aria-label="日付">
+      <button class="primary" id="sAdd">記録</button>
+    </div>
+    <ul class="scores" id="scoreList"></ul>
+  </div>
+
+  <div class="btns">
+    <button class="primary" id="fSave" style="flex:1">保存</button>
+    <button class="danger" id="fDelete">削除</button>
+  </div>
+</div>
+
+<!-- バックアップ -->
+<div class="sheet" id="backupSheet" role="dialog" aria-modal="true" aria-labelledby="backupTitle">
+  <div class="top">
+    <h2 id="backupTitle">バックアップ</h2>
+    <button class="ghost" data-close>閉じる</button>
+  </div>
+  <p class="hint">記録はこのスマホのブラウザの中だけに保存されています。機種変更のときなどはファイルに保存しておいてください。</p>
+  <div class="btns">
+    <button class="primary" id="bExport">ファイルに保存</button>
+    <button id="bImport">ファイルから復元</button>
+    <input type="file" id="bFile" accept="application/json,.json" hidden>
+  </div>
+  <p class="hint" style="margin-top:12px" id="bInfo"></p>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  const $$ = s => [...document.querySelectorAll(s)];
+  const P = 'karaokeNote.';
+  function load(key, fallback) {
+    try { const v = JSON.parse(localStorage.getItem(P + key)); return v ?? fallback; } catch { return fallback; }
+  }
+  function store(key, v) { try { localStorage.setItem(P + key, JSON.stringify(v)); } catch {} }
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  let songs = load('songs', []);
+  let range = load('range', { low: null, high: null });
+  let recentPicks = load('recentPicks', []);
+  const saveSongs = () => store('songs', songs);
+  const saveRange = () => store('range', range);
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 1800);
+  }
+
+  /* ---------- 音の名前 ---------- */
+  const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const BLOCKS = ['lowlow', 'low', 'mid1', 'mid2', 'hi', 'hihi', 'hihihi'];
+  // カラオケ式は A で区切る：mid2 = A3〜G#4、hi = A4〜G#5
+  function jpName(m) { const b = Math.floor((m - 21) / 12); return (BLOCKS[b] || '') + NAMES[m % 12]; }
+  function sciName(m) { return NAMES[m % 12] + (Math.floor(m / 12) - 1); }
+  const noteLabel = m => m == null ? '－' : `${jpName(m)}（${sciName(m)}）`;
+  const NOTE_MIN = 33, NOTE_MAX = 91; // A1〜G6
+  const midiToHz = m => 440 * Math.pow(2, (m - 69) / 12);
+  const hzToMidi = f => 69 + 12 * Math.log2(f / 440);
+  const keyLabel = k => k === 0 ? '原曲キー' : (k > 0 ? '+' : '−') + Math.abs(k);
+
+  function fillNoteSelect(sel, emptyText) {
+    let h = `<option value="">${emptyText}</option>`;
+    for (let m = NOTE_MAX; m >= NOTE_MIN; m--) h += `<option value="${m}">${noteLabel(m)}</option>`;
+    sel.innerHTML = h;
+  }
+  const readNote = sel => sel.value === '' ? null : Number(sel.value);
+
+  /* ---------- 音域の判定 ---------- */
+  // 歌えるキーの範囲（−7〜+7）を返す。判定できないときは null
+  function keyWindow(top, bottom) {
+    if (top == null && bottom == null) return null;
+    if ((top != null && range.high == null) && (bottom == null || range.low == null)) return null;
+    let lo = -Infinity, hi = Infinity;
+    if (top != null && range.high != null) hi = range.high - top;
+    if (bottom != null && range.low != null) lo = range.low - bottom;
+    if (lo === -Infinity && hi === Infinity) return null;
+    return { lo: Math.max(lo, -7), hi: Math.min(hi, 7), rawLo: lo, rawHi: hi };
+  }
+  // 'ok' | 'edge' | 'ng' と説明文
+  function judge(top, bottom, key) {
+    const parts = []; let level = 0; let any = false;
+    if (top != null && range.high != null) {
+      any = true;
+      const d = top + key - range.high;
+      if (d > 0) { level = 2; parts.push(`最高音があと半音${d}つ足りません`); }
+      else if (d === 0) { level = Math.max(level, 1); parts.push('最高音がギリギリです'); }
+    }
+    if (bottom != null && range.low != null) {
+      any = true;
+      const d = range.low - (bottom + key);
+      if (d > 0) { level = 2; parts.push(`最低音があと半音${d}つ届きません`); }
+      else if (d === 0) { level = Math.max(level, 1); parts.push('最低音がギリギリです'); }
+    }
+    if (!any) return null;
+    const cls = ['ok', 'edge', 'ng'][level];
+    const short = ['音域内', 'ギリギリ', '音域外'][level];
+    return { cls, short, text: parts.join('。') || '今のキーで無理なく出ます' };
+  }
+  const songJudge = s => judge(s.top, s.bottom, s.key || 0);
+
+  /* ---------- 点数 ---------- */
+  function scoreStats(s) {
+    const sc = s.scores || [];
+    if (!sc.length) return null;
+    const vals = sc.map(x => x.s);
+    const best = Math.max(...vals);
+    const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+    const latest = [...sc].sort((a, b) => b.d.localeCompare(a.d) || b.t - a.t)[0];
+    return { best, avg, latest, n: sc.length };
+  }
+  const fmtScore = v => (Math.round(v * 1000) / 1000).toString();
+  function lastSung(s) {
+    const sc = s.scores || [];
+    let d = s.sungAt || '';
+    for (const x of sc) if (x.d > d) d = x.d;
+    return d;
+  }
+
+  /* ---------- タブ ---------- */
+  let currentTab = 'own';
+  function showTab(name) {
+    currentTab = name;
+    $$('section.tab').forEach(s => s.classList.toggle('on', s.id === 'tab-' + name));
+    $$('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+    if (name === 'range') { renderRange(); sizeCanvas(); drawTrace(); }
+    if (name === 'pick') updatePickInfo();
+    window.scrollTo(0, 0);
+  }
+  $$('nav.tabs button').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+
+  /* ---------- 曲リスト ---------- */
+  function sortSongs(list, how) {
+    const fitRank = s => { const j = songJudge(s); return j ? { ok: 0, edge: 1, ng: 2 }[j.cls] : 3; };
+    const cmp = {
+      new: (a, b) => (b.created || 0) - (a.created || 0),
+      title: (a, b) => a.title.localeCompare(b.title, 'ja'),
+      best: (a, b) => ((scoreStats(b)?.best ?? -1) - (scoreStats(a)?.best ?? -1)),
+      recent: (a, b) => lastSung(b).localeCompare(lastSung(a)),
+      times: (a, b) => (b.scores?.length || 0) - (a.scores?.length || 0),
+      fit: (a, b) => fitRank(a) - fitRank(b) || a.title.localeCompare(b.title, 'ja'),
+    }[how] || (() => 0);
+    return [...list].sort(cmp);
+  }
+  function songChips(s) {
+    const c = [];
+    c.push(`<span class="chip key">${esc(keyLabel(s.key || 0))}</span>`);
+    if (s.top != null) c.push(`<span class="chip">最高音 ${esc(jpName(s.top + (s.key || 0)))}</span>`);
+    const j = songJudge(s);
+    if (j) c.push(`<span class="chip ${j.cls}">${j.short}</span>`);
+    const st = scoreStats(s);
+    if (st) c.push(`<span class="chip">🏆 ${fmtScore(st.best)}点</span><span class="chip">${st.n}回</span>`);
+    return c.join('');
+  }
+  function renderList(status) {
+    const isOwn = status === 'own';
+    const q = (isOwn ? $('#qOwn') : $('#qPractice')).value.trim().toLowerCase();
+    const how = (isOwn ? $('#sortOwn') : $('#sortPractice')).value;
+    const all = songs.filter(s => s.status === status);
+    const list = sortSongs(all.filter(s => !q || (s.title + ' ' + (s.artist || '')).toLowerCase().includes(q)), how);
+    const ul = isOwn ? $('#listOwn') : $('#listPractice');
+    const cnt = isOwn ? $('#countOwn') : $('#countPractice');
+    cnt.textContent = all.length ? (q ? `${list.length} / ${all.length} 曲` : `${all.length} 曲`) : '';
+    if (!all.length) {
+      ul.innerHTML = `<li class="empty">${isOwn ? 'まだ持ち歌がありません。<br>「＋ 持ち歌を追加」から登録しましょう。' : '練習したい曲を登録しておくと、次のカラオケで迷いません。'}</li>`;
+      return;
+    }
+    if (!list.length) { ul.innerHTML = '<li class="empty">見つかりませんでした</li>'; return; }
+    ul.innerHTML = list.map(s => `<li><button class="song" data-id="${s.id}">
+      <div class="tt">${esc(s.title)}</div>${s.artist ? `<div class="ar">${esc(s.artist)}</div>` : ''}
+      <div class="chips">${songChips(s)}</div></button></li>`).join('');
+  }
+  function renderAll() { renderList('own'); renderList('practice'); updatePickInfo(); renderFitSummary(); }
+  ['#qOwn', '#sortOwn'].forEach(s => $(s).addEventListener('input', () => renderList('own')));
+  ['#qPractice', '#sortPractice'].forEach(s => $(s).addEventListener('input', () => renderList('practice')));
+  $('#listOwn').addEventListener('click', e => { const b = e.target.closest('.song'); if (b) openSong(b.dataset.id); });
+  $('#listPractice').addEventListener('click', e => { const b = e.target.closest('.song'); if (b) openSong(b.dataset.id); });
+  $$('[data-add]').forEach(b => b.addEventListener('click', () => openSong(null, b.dataset.add)));
+
+  /* ---------- シート ---------- */
+  let openSheetEl = null;
+  function openSheet(el) {
+    openSheetEl = el; $('#sheetBg').classList.add('on'); el.classList.add('on');
+  }
+  function closeSheet() {
+    if (openSheetEl) openSheetEl.classList.remove('on');
+    openSheetEl = null; $('#sheetBg').classList.remove('on');
+  }
+  $('#sheetBg').addEventListener('click', closeSheet);
+  $$('[data-close]').forEach(b => b.addEventListener('click', closeSheet));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && openSheetEl) closeSheet(); });
+
+  /* ---------- 曲の編集 ---------- */
+  (() => {
+    let h = '';
+    for (let k = 7; k >= -7; k--) h += `<option value="${k}">${keyLabel(k)}</option>`;
+    $('#fKey').innerHTML = h;
+  })();
+  fillNoteSelect($('#fTop'), '分からない');
+  fillNoteSelect($('#fBottom'), '分からない');
+
+  let editing = null; // 編集中の曲（新規は null）
+  function openSong(id, status) {
+    editing = id ? songs.find(s => s.id === id) : null;
+    const s = editing || { title: '', artist: '', status: status || 'own', key: 0, top: null, bottom: null, memo: '', scores: [] };
+    $('#songSheetTitle').textContent = editing ? '曲の詳細' : (s.status === 'own' ? '持ち歌を追加' : '練習したい曲を追加');
+    $('#fTitle').value = s.title;
+    $('#fArtist').value = s.artist || '';
+    $('#fStatus').value = s.status;
+    $('#fKey').value = String(s.key || 0);
+    $('#fTop').value = s.top == null ? '' : String(s.top);
+    $('#fBottom').value = s.bottom == null ? '' : String(s.bottom);
+    $('#fMemo').value = s.memo || '';
+    $('#fDelete').hidden = !editing;
+    $('#scoreArea').hidden = !editing;
+    $('#sScore').value = ''; $('#sDate').value = today();
+    $('#artistList').innerHTML = [...new Set(songs.map(x => x.artist).filter(Boolean))].map(a => `<option value="${esc(a)}">`).join('');
+    renderScores(); updateFormVerdict();
+    openSheet($('#songSheet'));
+    if (!editing) setTimeout(() => $('#fTitle').focus(), 220);
+  }
+  function updateFormVerdict() {
+    const top = readNote($('#fTop')), bottom = readNote($('#fBottom')), key = Number($('#fKey').value);
+    const v = $('#fVerdict');
+    if (top == null && bottom == null) {
+      v.className = 'verdict'; v.textContent = '最高音を入れると、自分の音域で出るか判定します。'; return;
+    }
+    if (range.high == null && range.low == null) {
+      v.className = 'verdict';
+      v.innerHTML = `キー反映後の最高音：<b>${esc(noteLabel(top != null ? top + key : null))}</b><br>「音域」タブで自分の音域を測ると、出るかどうか判定できます。`;
+      return;
+    }
+    const j = judge(top, bottom, key);
+    const w = keyWindow(top, bottom);
+    let h = '';
+    if (top != null) h += `キー反映後の最高音：<b>${esc(noteLabel(top + key))}</b><br>`;
+    if (j) h += `<b>${j.short}</b>：${esc(j.text)}`;
+    else h += '判定には、自分の音域（高い音）を測ってください。';
+    if (w) {
+      if (w.lo <= w.hi) h += `<br>歌いやすいキー：${esc(keyLabel(w.lo))} 〜 ${esc(keyLabel(w.hi))}`;
+      else if (w.rawHi < -7) h += '<br>キーを−7まで下げても届きません（1オクターブ下で歌うのも手です）';
+      else h += '<br>カラオケのキー変更（±7）の範囲では合わせきれません';
+    }
+    v.className = 'verdict ' + (j ? j.cls : '');
+    v.innerHTML = h;
+  }
+  ['#fTop', '#fBottom', '#fKey'].forEach(s => $(s).addEventListener('change', updateFormVerdict));
+
+  function collectForm() {
+    return {
+      title: $('#fTitle').value.trim(),
+      artist: $('#fArtist').value.trim(),
+      status: $('#fStatus').value,
+      key: Number($('#fKey').value),
+      top: readNote($('#fTop')),
+      bottom: readNote($('#fBottom')),
+      memo: $('#fMemo').value.trim(),
+    };
+  }
+  $('#fSave').addEventListener('click', () => {
+    const f = collectForm();
+    if (!f.title) { toast('曲名を入れてください'); $('#fTitle').focus(); return; }
+    if (editing) Object.assign(editing, f);
+    else songs.push({ id: uid(), created: Date.now(), scores: [], ...f });
+    saveSongs(); renderAll(); closeSheet();
+    toast(editing ? '保存しました' : (f.status === 'own' ? '持ち歌に追加しました' : '練習リストに追加しました'));
+  });
+  $('#fDelete').addEventListener('click', () => {
+    if (!editing || !confirm(`「${editing.title}」を削除しますか？点数の記録も消えます。`)) return;
+    songs = songs.filter(s => s !== editing); saveSongs(); renderAll(); closeSheet(); toast('削除しました');
+  });
+
+  function renderScores() {
+    if (!editing) return;
+    const st = scoreStats(editing);
+    $('#scoreStats').innerHTML = st
+      ? `<div><small>最高点</small><b>${fmtScore(st.best)}</b></div><div><small>平均</small><b>${fmtScore(Math.round(st.avg * 10) / 10)}</b></div><div><small>回数</small><b>${st.n}</b></div>`
+      : '<div style="grid-column:1/-1"><small>まだ点数の記録がありません</small></div>';
+    const sc = [...(editing.scores || [])].sort((a, b) => b.d.localeCompare(a.d) || b.t - a.t);
+    $('#scoreList').innerHTML = sc.map(x => `<li class="${st && x.s === st.best ? 'best' : ''}">
+      <span class="s">${fmtScore(x.s)}点</span><span class="m">${esc(x.d.replace(/-/g, '/'))}・${esc(keyLabel(x.k || 0))}</span>
+      <button class="small ghost" data-del="${x.t}" aria-label="この記録を削除">✕</button></li>`).join('');
+  }
+  $('#sAdd').addEventListener('click', () => {
+    if (!editing) return;
+    const v = parseFloat($('#sScore').value);
+    if (!(v >= 0 && v <= 100)) { toast('0〜100の点数を入れてください'); $('#sScore').focus(); return; }
+    const key = Number($('#fKey').value);
+    editing.scores = editing.scores || [];
+    editing.scores.push({ s: v, d: $('#sDate').value || today(), k: key, t: Date.now() });
+    const prevBest = Math.max(-1, ...editing.scores.slice(0, -1).map(x => x.s));
+    saveSongs(); renderScores(); renderAll();
+    $('#sScore').value = '';
+    toast(editing.scores.length > 1 && v > prevBest ? '🎉 自己ベスト更新！' : '記録しました');
+  });
+  $('#sScore').addEventListener('keydown', e => { if (e.key === 'Enter') $('#sAdd').click(); });
+  $('#scoreList').addEventListener('click', e => {
+    const b = e.target.closest('[data-del]'); if (!b || !editing) return;
+    if (!confirm('この点数の記録を削除しますか？')) return;
+    editing.scores = editing.scores.filter(x => String(x.t) !== b.dataset.del);
+    saveSongs(); renderScores(); renderAll();
+  });
+
+  /* ---------- 音を鳴らす ---------- */
+  let ac = null;
+  function audio() {
+    if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  }
+  function playNote(m) {
+    if (m == null) { toast('音が選ばれていません'); return; }
+    const a = audio(), t = a.currentTime;
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = 'triangle'; o.frequency.value = midiToHz(m);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.35, t + 0.03);
+    g.gain.setValueAtTime(0.35, t + 0.9); g.gain.exponentialRampToValueAtTime(0.001, t + 1.4);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + 1.5);
+    toast('♪ ' + noteLabel(m));
+  }
+  $$('[data-play]').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.play, key = Number($('#fKey').value);
+    if (k === 'fTopKey') { const n = readNote($('#fTop')); playNote(n == null ? null : n + key); }
+    else if (k === 'fBottomKey') { const n = readNote($('#fBottom')); playNote(n == null ? null : n + key); }
+    else playNote(readNote($('#' + k)));
+  }));
+
+  /* ---------- 今日の1曲 ---------- */
+  const pickOpts = load('pickOpts', null);
+  if (pickOpts) ['pkOwn', 'pkPractice', 'pkFit', 'pkRecent', 'pkRare'].forEach(k => { if (k in pickOpts) $('#' + k).checked = pickOpts[k]; });
+  function savePickOpts() {
+    const o = {}; ['pkOwn', 'pkPractice', 'pkFit', 'pkRecent', 'pkRare'].forEach(k => o[k] = $('#' + k).checked);
+    store('pickOpts', o);
+  }
+  function candidates() {
+    let c = songs.filter(s => (s.status === 'own' && $('#pkOwn').checked) || (s.status === 'practice' && $('#pkPractice').checked));
+    if ($('#pkFit').checked) c = c.filter(s => { const j = songJudge(s); return !j || j.cls !== 'ng'; });
+    let excluded = 0;
+    if ($('#pkRecent').checked) {
+      const r = c.filter(s => !recentPicks.includes(s.id));
+      if (r.length) { excluded = c.length - r.length; c = r; }
+    }
+    return { c, excluded };
+  }
+  function updatePickInfo() {
+    const { c, excluded } = candidates();
+    let t = `候補：${c.length}曲`;
+    if (excluded) t += `（最近選んだ${excluded}曲を除く）`;
+    if ($('#pkFit').checked) {
+      t += (range.high == null && range.low == null) ? '／音域が未測定なので音域の条件は使われません' : '／最高音が未入力の曲は候補に残します';
+    }
+    $('#pickInfo').textContent = t;
+  }
+  ['pkOwn', 'pkPractice', 'pkFit', 'pkRecent', 'pkRare'].forEach(k => $('#' + k).addEventListener('change', () => { savePickOpts(); updatePickInfo(); }));
+
+  function weightedPick(list) {
+    if (!$('#pkRare').checked) return list[Math.floor(Math.random() * list.length)];
+    const now = Date.now();
+    const w = list.map(s => {
+      const d = lastSung(s);
+      const days = d ? Math.max(0, (now - new Date(d).getTime()) / 864e5) : 60;
+      return 1 + Math.min(days, 90) / 10; // 歌っていない日数が多いほど重く
+    });
+    let r = Math.random() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < list.length; i++) { r -= w[i]; if (r <= 0) return list[i]; }
+    return list[list.length - 1];
+  }
+  let picked = null, spinning = false;
+  $('#pickGo').addEventListener('click', () => {
+    if (spinning) return;
+    const { c } = candidates();
+    if (!c.length) { toast(songs.length ? '条件に合う曲がありません' : 'まず曲を登録してください'); return; }
+    const result = weightedPick(c);
+    spinning = true; $('#pickCard').classList.add('spin'); $('#pickBtns').hidden = true; $('#pickChips').innerHTML = '';
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let i = 0; const steps = reduce || c.length < 2 ? 0 : 14;
+    const tick = () => {
+      if (i < steps) {
+        const s = c[Math.floor(Math.random() * c.length)];
+        $('#pickTitle').textContent = s.title; $('#pickArtist').textContent = s.artist || '';
+        i++; setTimeout(tick, 40 + i * 8);
+        return;
+      }
+      spinning = false; picked = result; $('#pickCard').classList.remove('spin');
+      $('#pickTitle').textContent = result.title;
+      $('#pickArtist').textContent = result.artist || '';
+      $('#pickChips').innerHTML = songChips(result) + (result.status === 'practice' ? '<span class="chip">練習中</span>' : '');
+      $('#pickBtns').hidden = false;
+      $('#pickGo').textContent = '🎲 もう一回選ぶ';
+      recentPicks = [result.id, ...recentPicks.filter(x => x !== result.id)].slice(0, 5);
+      store('recentPicks', recentPicks); updatePickInfo();
+    };
+    tick();
+  });
+  $('#pickOpen').addEventListener('click', () => { if (picked && songs.includes(picked)) openSong(picked.id); });
+
+  /* ---------- 音域：表示 ---------- */
+  fillNoteSelect($('#rLow'), '未測定');
+  fillNoteSelect($('#rHigh'), '未測定');
+  function renderRange() {
+    $('#rLow').value = range.low == null ? '' : String(range.low);
+    $('#rHigh').value = range.high == null ? '' : String(range.high);
+    let t = '';
+    if (range.low != null && range.high != null) {
+      const span = range.high - range.low;
+      t = `音域の広さ：${Math.floor(span / 12)}オクターブと半音${span % 12}つ（半音${span}個分）`;
+    } else t = 'まだ記録がありません。上の「測定スタート」で測ってみましょう。';
+    if (range.updated) t += `\n最終更新：${range.updated.replace(/-/g, '/')}`;
+    $('#rangeInfo').textContent = t; $('#rangeInfo').style.whiteSpace = 'pre-line';
+    renderFitSummary();
+  }
+  function onRangeEdit() {
+    let lo = readNote($('#rLow')), hi = readNote($('#rHigh'));
+    if (lo != null && hi != null && lo > hi) { toast('低い音が高い音より上になっています'); [lo, hi] = [hi, lo]; }
+    range = { low: lo, high: hi, updated: today() }; saveRange(); renderRange(); renderAll();
+  }
+  $('#rLow').addEventListener('change', onRangeEdit);
+  $('#rHigh').addEventListener('change', onRangeEdit);
+
+  function renderFitSummary() {
+    const el = $('#fitSummary');
+    if (range.high == null && range.low == null) { el.innerHTML = '<p class="hint" style="margin:0">自分の音域を測ると、ここに結果が出ます。</p>'; return; }
+    const withNote = songs.filter(s => s.top != null || s.bottom != null);
+    if (!withNote.length) { el.innerHTML = '<p class="hint" style="margin:0">最高音が入っている曲がまだありません。曲の詳細で「最高音（原曲）」を選んでください。</p>'; return; }
+    const groups = { ng: [], edge: [], ok: [] };
+    withNote.forEach(s => { const j = songJudge(s); if (j) groups[j.cls].push(s); });
+    const row = (s) => {
+      const w = keyWindow(s.top, s.bottom);
+      const sug = w && w.lo <= w.hi ? `（合うキー ${keyLabel(w.lo)}〜${keyLabel(w.hi)}）` : '';
+      return `<li><button class="song" data-id="${s.id}"><div class="tt">${esc(s.title)}</div>
+        <div class="chips">${songChips(s)}</div>${sug ? `<div class="ar">${esc(sug)}</div>` : ''}</button></li>`;
+    };
+    let h = `<div class="chips" style="margin:0 0 10px"><span class="chip ok">音域内 ${groups.ok.length}</span><span class="chip edge">ギリギリ ${groups.edge.length}</span><span class="chip ng">音域外 ${groups.ng.length}</span></div>`;
+    if (groups.ng.length || groups.edge.length) {
+      h += '<p class="hint" style="margin:0 0 6px">キーを見直すとよさそうな曲：</p>';
+      h += `<ul class="songs">${[...groups.ng, ...groups.edge].map(row).join('')}</ul>`;
+    } else h += '<p class="hint" style="margin:0">すべての曲が今のキーで歌えます 🎉</p>';
+    el.innerHTML = h;
+  }
+  $('#fitSummary').addEventListener('click', e => { const b = e.target.closest('.song'); if (b) openSong(b.dataset.id); });
+
+  /* ---------- 音域：マイクで測る ---------- */
+  let stream = null, analyser = null, srcNode = null, rafId = 0, buf = null;
+  let sessLow = null, sessHigh = null;
+  let recent = [];          // 直近の検出（安定判定用）
+  const trace = [];         // グラフ用（null は無音）
+  const TRACE_LEN = 300;
+
+  // McLeod Pitch Method（正規化二乗差関数）で基本周波数を推定
+  function detectPitch(x, sr) {
+    const n = x.length;
+    let rms = 0; for (let i = 0; i < n; i++) rms += x[i] * x[i];
+    rms = Math.sqrt(rms / n);
+    if (rms < 0.012) return null;
+    const minLag = Math.floor(sr / 1400), maxLag = Math.min(Math.floor(sr / 55), n - 1);
+    const nsdf = new Float32Array(maxLag + 1);
+    let m = 0; for (let i = 0; i < n; i++) m += 2 * x[i] * x[i];
+    for (let tau = 0; tau <= maxLag; tau++) {
+      let r = 0;
+      for (let i = 0, e = n - tau; i < e; i++) r += x[i] * x[i + tau];
+      if (tau > 0) m -= x[tau - 1] * x[tau - 1] + x[n - tau] * x[n - tau];
+      nsdf[tau] = m > 0 ? 2 * r / m : 0;
+    }
+    // 正→負に下がった後の、各山の頂点を集める
+    const peaks = [];
+    let tau = 1;
+    while (tau < maxLag && nsdf[tau] > 0) tau++;
+    while (tau < maxLag) {
+      while (tau < maxLag && nsdf[tau] <= 0) tau++;
+      let best = -1, bestT = -1;
+      while (tau < maxLag && nsdf[tau] > 0) { if (nsdf[tau] > best) { best = nsdf[tau]; bestT = tau; } tau++; }
+      if (bestT > 0) peaks.push(bestT);
+    }
+    if (!peaks.length) return null;
+    const top = Math.max(...peaks.map(p => nsdf[p]));
+    if (top < 0.8) return null; // はっきりしない音は捨てる
+    const p = peaks.find(p => nsdf[p] >= 0.9 * top);
+    if (p < minLag) return null;
+    const a = nsdf[p - 1], b = nsdf[p], c = nsdf[p + 1] ?? b;
+    const den = a - 2 * b + c;
+    const shift = den ? 0.5 * (a - c) / den : 0;
+    const f = sr / (p + shift);
+    return f >= 55 && f <= 1400 ? f : null;
+  }
+
+  async function startMic() {
+    if (!navigator.mediaDevices?.getUserMedia) { toast('このブラウザではマイクが使えません'); return; }
+    const a = audio(); // タップの直後に音声の仕組みを起こしておく
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    } catch (e) {
+      $('#mSub').textContent = 'マイクが使えませんでした。ブラウザの設定でマイクを許可してください。';
+      return;
+    }
+    if (a.state === 'suspended') await a.resume().catch(() => {});
+    srcNode = a.createMediaStreamSource(stream);
+    analyser = a.createAnalyser(); analyser.fftSize = 2048;
+    srcNode.connect(analyser);
+    buf = new Float32Array(analyser.fftSize);
+    $('#micBtn').textContent = '⏹ 測定ストップ';
+    $('#mSub').textContent = '声を出してください';
+    sizeCanvas(); loop();
+  }
+  function stopMic() {
+    cancelAnimationFrame(rafId); rafId = 0;
+    if (srcNode) srcNode.disconnect();
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = null; analyser = null; srcNode = null;
+    $('#micBtn').textContent = '🎙️ 測定スタート';
+    $('#mSub').textContent = 'マイクは止まっています';
+    $('#mNote').textContent = '－';
+  }
+  $('#micBtn').addEventListener('click', () => stream ? stopMic() : startMic());
+  document.addEventListener('visibilitychange', () => { if (document.hidden && stream) stopMic(); });
+
+  let frame = 0;
+  function loop() {
+    rafId = requestAnimationFrame(loop);
+    if (++frame % 2) return; // 1秒に約30回
+    analyser.getFloatTimeDomainData(buf);
+    const f = detectPitch(buf, ac.sampleRate);
+    const midi = f ? hzToMidi(f) : null;
+    trace.push(midi); if (trace.length > TRACE_LEN) trace.shift();
+    if (midi == null) {
+      recent = [];
+      $('#mSub').textContent = '声を出してください';
+    } else {
+      const n = Math.round(midi);
+      const cents = Math.round((midi - n) * 100);
+      $('#mNote').textContent = jpName(n);
+      $('#mSub').textContent = `${sciName(n)}・${Math.round(f)}Hz・${cents >= 0 ? '+' : ''}${cents}セント`;
+      recent.push(midi); if (recent.length > 6) recent.shift();
+      // 約0.2秒、同じ音が安定して続いたら記録
+      if (recent.length === 6) {
+        const notes = recent.map(Math.round);
+        const spread = Math.max(...recent) - Math.min(...recent);
+        if (notes.every(v => v === notes[0]) && spread < 0.7) {
+          const v = notes[0];
+          let changed = false;
+          if (sessLow == null || v < sessLow) { sessLow = v; changed = true; }
+          if (sessHigh == null || v > sessHigh) { sessHigh = v; changed = true; }
+          if (changed) renderSession();
+        }
+      }
+    }
+    drawTrace();
+  }
+  function renderSession() {
+    $('#sLow').textContent = sessLow == null ? '－' : jpName(sessLow);
+    $('#sHigh').textContent = sessHigh == null ? '－' : jpName(sessHigh);
+    $('#sLow').title = sessLow == null ? '' : sciName(sessLow);
+    $('#sHigh').title = sessHigh == null ? '' : sciName(sessHigh);
+    $('#sSave').disabled = sessLow == null;
+  }
+  $('#sReset').addEventListener('click', () => { sessLow = sessHigh = null; recent = []; trace.length = 0; renderSession(); drawTrace(); });
+  $('#sSave').addEventListener('click', () => {
+    if (sessLow == null) return;
+    const before = { ...range };
+    range = {
+      low: range.low == null ? sessLow : Math.min(range.low, sessLow),
+      high: range.high == null ? sessHigh : Math.max(range.high, sessHigh),
+      updated: today(),
+    };
+    saveRange(); renderRange(); renderAll();
+    const msgs = [];
+    if (range.low !== before.low) msgs.push('低い音');
+    if (range.high !== before.high) msgs.push('高い音');
+    toast(msgs.length ? `${msgs.join('と')}を更新しました` : '記録の更新はありませんでした');
+  });
+
+  /* ---------- グラフ ---------- */
+  const cv = $('#trace'), ctx = cv.getContext('2d');
+  function sizeCanvas() {
+    const r = cv.getBoundingClientRect(); if (!r.width) return;
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', () => { sizeCanvas(); drawTrace(); });
+  function drawTrace() {
+    const W = cv.clientWidth, H = cv.clientHeight; if (!W) return;
+    const css = getComputedStyle(document.documentElement);
+    const col = n => css.getPropertyValue(n).trim();
+    ctx.clearRect(0, 0, W, H);
+    const vals = trace.filter(v => v != null);
+    const refs = [range.low, range.high, sessLow, sessHigh].filter(v => v != null);
+    let lo = Math.min(...vals, ...refs), hi = Math.max(...vals, ...refs);
+    if (!isFinite(lo)) { lo = 48; hi = 72; }
+    const mid = (lo + hi) / 2, span = Math.max(hi - lo + 4, 14);
+    lo = mid - span / 2; hi = mid + span / 2;
+    const y = m => H - 8 - (m - lo) / (hi - lo) * (H - 16);
+    // 目盛り（C と F）
+    ctx.font = '11px system-ui, sans-serif'; ctx.textBaseline = 'middle';
+    for (let m = Math.ceil(lo); m <= hi; m++) {
+      if (m % 12 !== 0 && m % 12 !== 9) continue;
+      ctx.strokeStyle = col('--border'); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(0, y(m)); ctx.lineTo(W, y(m)); ctx.stroke();
+      ctx.fillStyle = col('--muted'); ctx.fillText(m % 12 === 0 ? sciName(m) : jpName(m), 4, y(m) - 7);
+    }
+    // 自分の音域
+    ctx.setLineDash([5, 4]); ctx.strokeStyle = col('--accent'); ctx.lineWidth = 1.5;
+    [range.low, range.high].forEach(v => { if (v == null) return; ctx.beginPath(); ctx.moveTo(0, y(v)); ctx.lineTo(W, y(v)); ctx.stroke(); });
+    ctx.setLineDash([]);
+    if (range.high != null) { ctx.fillStyle = col('--accent'); ctx.textAlign = 'right'; ctx.fillText('自分の最高 ' + jpName(range.high), W - 4, y(range.high) - 8); }
+    if (range.low != null) { ctx.fillStyle = col('--accent'); ctx.textAlign = 'right'; ctx.fillText('自分の最低 ' + jpName(range.low), W - 4, y(range.low) + 9); }
+    ctx.textAlign = 'left';
+    // 声の線
+    ctx.strokeStyle = col('--text'); ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const dx = W / TRACE_LEN, off = TRACE_LEN - trace.length;
+    ctx.beginPath(); let pen = false, prev = null;
+    trace.forEach((v, i) => {
+      if (v == null || (prev != null && Math.abs(v - prev) > 4)) { pen = false; }
+      if (v != null) { const px = (off + i) * dx, py = y(v); pen ? ctx.lineTo(px, py) : ctx.moveTo(px, py); pen = true; }
+      prev = v;
+    });
+    ctx.stroke();
+    if (!trace.length) {
+      ctx.fillStyle = col('--muted'); ctx.textAlign = 'center';
+      ctx.fillText('ここに声の高さが表示されます', W / 2, H / 2); ctx.textAlign = 'left';
+    }
+  }
+
+  /* ---------- バックアップ ---------- */
+  $('#openBackup').addEventListener('click', () => {
+    $('#bInfo').textContent = `曲 ${songs.length} 件・点数 ${songs.reduce((a, s) => a + (s.scores?.length || 0), 0)} 件を記録中`;
+    openSheet($('#backupSheet'));
+  });
+  $('#bExport').addEventListener('click', () => {
+    const data = JSON.stringify({ app: 'karaoke-note', version: 1, exported: new Date().toISOString(), songs, range }, null, 2);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+    a.download = `karaoke-note-${today()}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast('保存しました');
+  });
+  $('#bImport').addEventListener('click', () => $('#bFile').click());
+  $('#bFile').addEventListener('change', async e => {
+    const file = e.target.files[0]; e.target.value = '';
+    if (!file) return;
+    try {
+      const d = JSON.parse(await file.text());
+      if (d.app !== 'karaoke-note' || !Array.isArray(d.songs)) throw new Error();
+      if (!confirm(`${d.songs.length} 曲の記録で、今の記録を置きかえますか？`)) return;
+      songs = d.songs; range = d.range || { low: null, high: null };
+      saveSongs(); saveRange(); renderAll(); renderRange(); closeSheet(); toast('復元しました');
+    } catch { toast('このファイルは読み込めませんでした'); }
+  });
+
+  /* ---------- 起動 ---------- */
+  renderAll(); renderRange(); renderSession();
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>
